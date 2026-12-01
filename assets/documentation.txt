@@ -1,0 +1,1069 @@
+
+
+INFRASENTINEL
+Intelligent Cloud Infrastructure Reliability, Security and Automated Incident Response Framework
+
+
+
+
+PROJECT PROPOSAL
+
+
+Policy-Controlled Observability, Security Analysis and Remediation for Cloud Infrastructure
+
+
+
+
+Student Name: ______________________________
+Registration No.: ______________________________
+Supervisor: ______________________________
+Maseno University
+School of Computing and Informatics
+Department of Information Technology
+Submitted in partial fulfilment of the requirements for the award of the degree of Bachelor of Science in Information Technology
+
+
+November 2026
+DECLARATION
+I attest that this project proposal, titled InfraSentinel: Intelligent Cloud Infrastructure Reliability, Security and Automated Incident Response Framework, is my original work and has not been submitted, in whole or in part, for the award of any degree, diploma, or certification at this or any other institution.
+To the best of my knowledge and belief, all sources of information used in this work have been duly acknowledged, and no portion of this work has been plagiarized.
+Student Name: ______________________________      Reg. No.: ____________________
+Signature: ______________________________      Date: ____ / ____ / ________
+ACKNOWLEDGEMENT
+I wish to express my sincere gratitude to all those who contributed to the development of this proposal.
+I extend my deep appreciation to my project supervisor and the academic staff of the School of Computing and Informatics, Maseno University, for their guidance, constructive feedback, and steadfast support throughout the preparation of this work.
+My thanks go to the cloud and DevOps practitioners, and to the small-business operators whose production systems exposed the operational challenges that motivated this project. Their experiences formed the foundation of the problem addressed by InfraSentinel.
+I also acknowledge the open-source communities behind Prometheus, Terraform, Trivy, Open Policy Agent, and Locust, whose freely available tools make rigorous infrastructure research accessible to students.
+Finally, I acknowledge the unwavering support and encouragement of my family and colleagues, whose patience and belief made this project journey possible.
+Thank you all.
+ABSTRACT
+Cloud infrastructure underpins almost every modern digital service, yet its reliability and security are routinely undermined by misconfiguration, undetected configuration drift, faulty deployments, and slow incident response. Large organisations absorb these risks with dedicated site reliability and security teams; small teams and emerging-market businesses typically do not have that capacity, and they rely on isolated tools that report problems without explaining their causes or acting on them safely.
+This project proposes InfraSentinel, an integrated framework that observes cloud infrastructure, detects reliability and security problems, correlates signals to identify likely causes, and coordinates policy-controlled remediation under human oversight. The framework follows an extensible provider architecture, with adapters for AWS, Terraform, and Prometheus, a Kubernetes adapter reserved for future work, and generic incident and remediation interfaces so that further environments can be connected without redesigning the core.
+The project will follow a Design Science Research approach combined with controlled experimentation. InfraSentinel will be built in six phases on an isolated, Terraform-managed AWS testbed using a FastAPI backend, PostgreSQL, Prometheus, Open Policy Agent, and a React dashboard. Six fault-injection experiments (CPU overload, service failure, Terraform drift, insecure configuration, failed deployment, and automated remediation) will be repeated at least twenty times per comparison arm, using Locust to generate realistic load, and compared against threshold-based alerting with manual runbooks and against ungated native AWS automation.
+The expected outcome is a working, reproducible framework together with quantitative evidence on detection time, recovery time, detection accuracy, incident correlation accuracy, remediation success, and the rate of false remediation actions. The project is expected to show whether integrated, policy-controlled automation can improve infrastructure reliability and incident recovery for small teams without compromising operational safety.
+TABLE OF CONTENTS
+LIST OF ABBREVIATIONS	7
+DEFINITION OF TERMS	8
+LIST OF FIGURES	9
+LIST OF TABLES	10
+CHAPTER ONE: INTRODUCTION	11
+1.1 Background	11
+1.2 Problem Statement	11
+1.3 Overall Objective	12
+1.4 Specific Objectives	12
+1.5 Research Questions and Hypotheses	12
+1.6 Scope of the Project	13
+1.7 Limitations of the Project	14
+1.8 Significance of the Project	14
+CHAPTER TWO: LITERATURE REVIEW AND PROJECT OVERVIEW	16
+2.1 General Project Overview	16
+2.2 Review of Related Works	17
+2.3 The Gap: Why InfraSentinel?	20
+CHAPTER THREE: PROJECT METHODOLOGY	21
+3.1 Research Approach and Justification	21
+3.2 Approach to Analysis of Requirements	21
+3.3 Analysis Approach and Justification	23
+3.4 Design Tools and Methodologies	23
+3.5 Experimental Design and Evaluation Methodology	24
+CHAPTER FOUR: SOLUTION ANALYSIS AND SPECIFICATION	28
+4.1 Requirement Analysis	28
+4.2 Requirements Modelling	29
+CHAPTER FIVE: SOLUTION DESIGN	37
+5.1 Technology Stack	37
+5.2 Architecture Overview	37
+5.3 Provider Adapter Design	39
+5.4 Detection and Correlation Design	40
+5.5 Policy-Controlled Remediation Design	40
+5.6 Input Design - User Interfaces	41
+5.7 Validation and Error Handling	41
+5.8 Security Design	42
+5.9 Hardware and Software Requirements	42
+5.10 Deployment Configuration	43
+5.11 Integration Points	44
+CHAPTER SIX: PROJECT PLANNING	45
+6.1 Project Schedule	45
+6.2 Budget Estimate	46
+6.3 Risk Management	46
+6.4 Expected Deliverables	47
+CHAPTER SEVEN: CONCLUSION AND RECOMMENDATIONS	48
+REFERENCES	49
+APPENDICES	51
+Appendix A: Interview and Questionnaire Outline	51
+Appendix B: Candidate Security Rule Set	51
+Appendix C: Experiment Run Record Template	52
+LIST OF ABBREVIATIONS
+Abbreviation
+Definition
+AIOps
+Artificial Intelligence for IT Operations
+API
+Application Programming Interface
+AWS
+Amazon Web Services
+CI/CD
+Continuous Integration / Continuous Delivery
+CIS
+Center for Internet Security
+CPU
+Central Processing Unit
+EC2
+Elastic Compute Cloud
+IaC
+Infrastructure as Code
+IAM
+Identity and Access Management
+JWT
+JSON Web Token
+MTTD
+Mean Time to Detect
+MTTR
+Mean Time to Recover
+OIDC
+OpenID Connect
+OPA
+Open Policy Agent
+RBAC
+Role-Based Access Control
+REST
+Representational State Transfer
+SLO
+Service Level Objective
+SRE
+Site Reliability Engineering
+SSM
+AWS Systems Manager
+TLS
+Transport Layer Security
+UML
+Unified Modeling Language
+UI
+User Interface
+
+DEFINITION OF TERMS
+Infrastructure Reliability: The ability of cloud infrastructure and the services running on it to remain available and perform within agreed objectives.
+Observability: The ability to understand the internal state of a system from the metrics, logs, and events it produces.
+Incident: An event or condition that degrades or threatens the reliability or security of infrastructure and requires investigation or action.
+Incident Correlation: Grouping related signals and ranking the most likely causes of an incident using time, topology, and change evidence.
+Remediation: A corrective action taken to restore service or remove a security weakness, such as restarting a service or reverting a configuration change.
+Policy-Controlled Remediation: Remediation that may only run when it satisfies explicit, machine-evaluated rules covering permission, risk, confidence, and safety limits.
+Approval Workflow: A process in which a human with the appropriate role reviews and decides on a proposed remediation before it runs.
+Configuration Drift: Divergence between the declared infrastructure state (for example, in Terraform) and the actual state of the live environment.
+Insecure Configuration: A resource setting that exposes the system to unnecessary risk, such as an administrative port open to the internet.
+Provider Adapter: A software component that connects InfraSentinel to a specific environment through a common interface.
+Testbed: An isolated environment used to run controlled experiments without affecting production systems.
+Fault Injection: The deliberate introduction of a failure or misconfiguration to observe how a system detects and responds to it.
+False Action: A remediation executed in response to a non-fault condition, or applied to the wrong target.
+Blast Radius: The extent of infrastructure that could be affected by a single action if it goes wrong.
+Baseline Arm: A comparison condition in an experiment, such as threshold alerting with manual response, against which the framework is measured.
+LIST OF FIGURES
+Figure 1: UML Component View - InfraSentinel Mapped to the Monitor-Analyse-Plan-Execute Loop	18
+Figure 2: UML Activity Diagram - Experiment Run Procedure	24
+Figure 3: UML Class Diagram - Data Model of InfraSentinel	29
+Figure 4: UML Use Case Diagram - System Actors and Interactions	31
+Figure 5: UML Component Diagram - System Context	32
+Figure 6: UML Sequence Diagram - Incident Detection to Approved Remediation	33
+Figure 7: UML Activity Diagram - Control and Information Flow	34
+Figure 8: UML State Machine Diagram - Incident Lifecycle	36
+Figure 9: UML Component Diagram - Layered System Architecture	38
+Figure 10: Project Schedule - Gantt Chart	45
+LIST OF TABLES
+Table 1: Research questions, hypotheses, and measures	13
+Table 2: Comparison of existing solutions and the proposed framework	19
+Table 3: Controlled experiment scenarios	25
+Table 4: Evaluation metrics and definitions	25
+Table 5: Provider adapter interface	39
+Table 6: Adapters and implementation status	39
+Table 7: Remediation action catalogue and risk classes	40
+Table 8: Project phases, deliverables, and timeline	45
+Table 9: Budget estimate	46
+Table 10: Risk register and mitigation	46
+Table 11: Candidate insecure-configuration checks	51
+Table 12: Fields recorded for every experiment run	52
+CHAPTER ONE: INTRODUCTION
+1.1 Background
+Cloud computing has become the default platform for hosting digital services, from payment systems and e-commerce to education and public-sector applications. Infrastructure that was once purchased and racked is now declared in code, provisioned through APIs, and changed many times a day through automated pipelines. This agility has a cost: the same mechanisms that allow infrastructure to be created quickly also allow errors to be introduced, replicated, and left undetected at the same speed.
+Studies of public cloud outages show that failures arise from a mix of causes, including software upgrades, network faults, software bugs, and configuration errors (Gunawi et al., 2016). Research on infrastructure as code (IaC) shows that the scripts used to provision environments themselves contain recurring security weaknesses, such as hard-coded secrets and unrestricted network exposure (Rahman et al., 2019a, 2019b). Meanwhile, the DevOps research programme associates faster recovery from failure with stronger organisational performance (Forsgren et al., 2018), which makes the speed and safety of incident response a measurable engineering concern rather than a purely operational one.
+Organisations manage these risks with a collection of separate tools: metric alerting, log search, configuration scanners, drift checks, and runbooks. Each tool reports on one aspect of the environment. A CPU alarm does not say that a deployment ten minutes earlier changed a connection setting; a security scanner does not say that a manual console change has also drifted from the Terraform definition; and an alert rarely leads to a safe, verified corrective action without a human performing every step. Engineers must correlate evidence manually, often under pressure, which lengthens detection and recovery times and increases the risk of mistakes.
+In response to these challenges, this project introduces InfraSentinel, a platform that acts as an intelligent operations engineer alongside cloud infrastructure. It observes infrastructure through provider adapters, identifies reliability and security problems, investigates their likely causes by correlating signals across sources, and coordinates remediation through a policy-controlled approval workflow, verifying recovery before closing each incident. The project evaluates the framework through controlled fault-injection experiments so that its value is demonstrated with quantitative evidence rather than assertion.
+1.2 Problem Statement
+Cloud infrastructure reliability and security are undermined by a coordination and response gap. Monitoring, security scanning, and drift detection operate as isolated tools, so engineers receive fragmented alerts that must be manually correlated before a cause can be identified. Where automated remediation exists, it is typically a rule-level reaction to a single signal with no cross-signal evidence, no policy-based safeguards, and no systematic measurement of how often it acts wrongly.
+Consequently, incidents are detected late, diagnosed slowly, and resolved through manual and error-prone procedures. Insecure configurations and drift from the declared state persist unnoticed until they cause an outage or a breach. Teams that attempt to automate response face a trade-off between speed and safety: unrestricted automation can take harmful actions on the wrong resource or in response to benign events, while full manual control keeps recovery slow.
+For small teams, start-ups, and small and medium-sized enterprises, including those in emerging markets, the problem is more acute. They run production services on cloud infrastructure but lack dedicated site reliability engineers, security analysts, and the budget for enterprise observability suites. The result is longer outages, weaker security posture, and greater business risk for the organisations and customers who depend on these services.
+1.3 Overall Objective
+The main objective of this project is to design, implement, and evaluate an integrated cloud infrastructure observability, security analysis, and policy-controlled automated remediation framework that improves infrastructure reliability and incident recovery while limiting unsafe remediation actions.
+1.4 Specific Objectives
+The specific objectives are stated so that each is specific, measurable, achievable, relevant, and time-bound:
+To review the literature and existing tools, establish requirements and the research gap, and define the evaluation methodology, including pre-set success thresholds, by 31 January 2027.
+To design and provision an isolated, Terraform-managed AWS testbed hosting a reference three-tier application, and to record baseline infrastructure behaviour, by 14 March 2027.
+To implement metric, log, security, and drift analysis with incident classification across AWS, Terraform, and Prometheus adapters, and to demonstrate one scenario end to end (detect, correlate, remediate, verify), by 30 April 2027.
+To implement incident correlation, remediation recommendation, a policy-gated approval workflow, and automated recovery verification by 27 June 2027.
+To integrate the backend, dashboard, monitoring, and notification channels into a deployable system by 25 July 2027.
+To evaluate the framework through six controlled experiments with at least 20 repetitions per automated arm, comparing it with threshold-based alerting and ungated native automation, and to report detection time, recovery time, detection accuracy, correlation accuracy, remediation success, and false-action rate by 17 October 2027.
+1.5 Research Questions and Hypotheses
+Main research question: To what extent does an integrated framework combining observability, security analysis, and policy-controlled automated remediation improve incident detection and recovery, while limiting unsafe remediation actions, compared with threshold-based alerting and manual runbook response?
+The main question is decomposed into four sub-questions, each tied to a testable hypothesis:
+Table 1: Research questions, hypotheses, and measures
+ID
+Research question
+Hypothesis
+Measure and test
+RQ1
+Does cross-signal correlation of metrics, logs, drift, security findings, and change events reduce detection time and identify causes correctly?
+H1: median time to detect (MTTD) is lower than the baseline arms.
+H5: the causal change event is ranked first in at least 80% of failed-deployment incidents.
+MTTD; top-1 and top-3 correlation accuracy. Mann-Whitney U, alpha = 0.05.
+RQ2
+Does policy-gated remediation shorten recovery compared with manual runbook response?
+H2: median time to recover (MTTR) is lower than the manual runbook arm.
+MTTR; Mann-Whitney U with Vargha-Delaney A12 effect size.
+RQ3
+Do policy controls keep unsafe automated actions within acceptable bounds?
+H3: the false-action rate is at most 5% and lower than ungated native automation.
+False-action rate with Wilson interval.
+RQ4
+How accurately does the framework detect drift and insecure configuration?
+H4: recall of at least 0.90 and precision of at least 0.85 on seeded faults.
+Precision, recall, F1 against labelled ground truth.
+
+The thresholds above are fixed in advance, before any experiment is run, so that results cannot be accused of being tuned after the fact. Negative or partial results will be reported honestly and analysed as findings in their own right.
+1.6 Scope of the Project
+The target users are small and medium-sized engineering teams and individual platform engineers who operate AWS-hosted services without dedicated site reliability or security teams. Secondary users are security analysts, approvers, and auditors who review incidents and actions.
+The core functional scope includes:
+Provider adapters for AWS, Terraform, and Prometheus behind a common adapter interface
+Collection and normalisation of metrics, logs, configuration state, and change events
+Metric anomaly detection, rule-based security analysis, and Terraform drift detection
+Incident classification by type and severity
+Incident correlation with ranked root-cause hypotheses and supporting evidence
+Remediation recommendations drawn from a catalogue of risk-classed actions
+A policy engine, approval workflow, controlled execution, and recovery verification
+An append-only, tamper-evident audit trail and a kill switch
+A web dashboard and notification channels
+An experiment harness for fault injection, load generation with Locust, and metrics capture
+The technical scope comprises four integrated components: (1) provider adapters and an ingestion pipeline; (2) an intelligence layer for detection, analysis, and correlation; (3) a governance and execution layer for policy evaluation, approval, remediation, and verification; and (4) a presentation layer consisting of a REST API, dashboard, and notifications. The framework will be built with Python and FastAPI, PostgreSQL, Prometheus, Open Policy Agent, and React, and deployed on AWS in the eu-west-1 region.
+1.7 Limitations of the Project
+Single Provider Evaluation: Experiments will be run on AWS only. The adapter architecture is designed for extension, but behaviour on other clouds will not be evaluated.
+Kubernetes Deferred: A Kubernetes adapter is specified at interface level only and is left as future work.
+Testbed Scale: The testbed uses small burstable instances and a reference application, so results may not generalise directly to large production estates. CPU credit behaviour on burstable instances is controlled and documented.
+Synthetic Faults: Faults are injected in a controlled way. Real production failures are more varied, and the experiments cannot cover every failure mode.
+Restricted Remediation Authority: Only an allowlisted catalogue of low and medium risk actions can be executed. High-risk actions such as deleting resources or changing identity permissions are blocked by design.
+No Model Training: Detection and correlation use statistical and rule-based methods rather than trained machine-learning models, so that behaviour stays explainable and testable.
+Human Baseline: The manual response arm depends on the researcher following a written runbook, which limits the number of repetitions and introduces some operator bias that will be documented.
+1.8 Significance of the Project
+InfraSentinel addresses a practical and widely felt weakness in how cloud infrastructure is operated, with significance across several dimensions:
+Operational Resilience: By correlating signals and shortening the path from detection to verified recovery, the framework aims to reduce outage duration and the burden of manual diagnosis on engineers.
+Security Posture: Continuous checking for insecure configuration and drift from the declared state closes the window in which exposed resources and unauthorised changes can persist unnoticed.
+Safe Automation: The project treats safety as a measured outcome. Policy gates, approval workflows, dry-runs, and audit trails are evaluated through the false-action rate, providing evidence on how automation can be trusted.
+Small-Team Enablement: Built on open-source components and designed to run on small instances, the framework offers capabilities normally associated with enterprise platforms to teams without dedicated operations staff or large budgets.
+Research Contribution: The project contributes a reproducible evaluation of integrated detection, correlation, and policy-controlled remediation against realistic baselines, an area where quantitative comparisons are scarce.
+Reproducibility and Extensibility: The testbed, experiment scripts, and adapter interfaces are version-controlled and scripted, allowing other researchers and practitioners to repeat the experiments and add new providers.
+CHAPTER TWO: LITERATURE REVIEW AND PROJECT OVERVIEW
+2.1 General Project Overview
+InfraSentinel is architected as a layered platform comprising provider adapters, an ingestion pipeline, an intelligence layer, a governance and execution layer, and a presentation layer, serving five defined user roles.
+Core Components:
+Provider Adapters: AWS, Terraform, and Prometheus adapters implementing a common interface (Kubernetes reserved for future work)
+Intelligence Layer: detection, security analysis, drift analysis, incident classification, and correlation
+Governance and Execution Layer: policy engine, approval workflow, remediation orchestrator, recovery verifier, and audit log
+Presentation Layer: REST API, web dashboard, and notification channels
+User Roles:
+Platform Engineer: configures adapters and policies, reviews incidents, and runs controlled experiments
+Approver: reviews and decides on remediation requiring human approval
+Security Analyst: triages security and drift findings and tunes rules
+Auditor: queries the audit trail and reviews actions taken by the system
+Administrator: manages users, roles, and system configuration
+System Process Flow:
+Observation Phase: Adapters collect metrics, logs, configuration state, and change events from AWS, Terraform, and Prometheus, and normalise them into a common signal format.
+Detection Phase: The detection engine flags metric anomalies, the security module flags insecure configuration, and the drift module compares declared and actual state. Each problem is classified by type and severity and opened as an incident.
+Investigation Phase: The correlation engine groups related signals, scores candidate causes using temporal proximity, resource topology, and recent change events, and presents ranked hypotheses with supporting evidence.
+Decision Phase: The recommendation engine maps the leading hypothesis to a catalogue action. The policy engine evaluates the proposal against allowlists, risk class, confidence, cooldowns, and blast-radius limits, and routes it to automatic approval, human approval, or blocking.
+Remediation Phase: Authorised actions are executed by the orchestrator, first as a dry-run and then as a live action, through the relevant adapter.
+Verification Phase: The verifier re-checks health and service objectives. Successful recovery closes the incident; failure triggers rollback and escalation to a human.
+Reporting Phase: All decisions and actions are written to a tamper-evident audit log and surfaced on the dashboard and through notifications.
+2.2 Review of Related Works
+2.2.1 Reliability Engineering and Incident Response
+Site reliability engineering treats operations as a software problem and emphasises service-level objectives, monitoring, and blameless incident handling (Beyer et al., 2016). Standards for incident handling describe a lifecycle of preparation, detection and analysis, containment, eradication and recovery, and post-incident activity (Cichonski et al., 2012), while continuous monitoring guidance stresses ongoing awareness of security and configuration state (Dempsey et al., 2011). InfraSentinel operationalises this lifecycle in software and measures how quickly and how safely each stage is completed.
+2.2.2 Autonomic Computing
+Autonomic computing proposes systems that manage themselves through a closed loop of monitoring, analysis, planning, and execution over shared knowledge (Kephart & Chess, 2003; IBM, 2005). InfraSentinel adopts this loop as its conceptual framework (Figure 1), with one important modification: execution authority never rests with a statistical component, and every action must pass an explicit policy decision.
+
+Figure 1: UML Component View - InfraSentinel Mapped to the Monitor-Analyse-Plan-Execute Loop
+2.2.3 AIOps and Failure Management
+Artificial intelligence for IT operations (AIOps) applies analytics to anomaly detection, incident triage, root-cause analysis, and failure prediction in large-scale services (Dang et al., 2019; Notaro et al., 2021). Much of this work targets very large environments and relies on extensive historical data. A preliminary review suggests that the evaluation of safe, policy-controlled remediation in small, resource-constrained environments receives comparatively little emphasis; this will be examined systematically in the full literature review.
+2.2.4 Infrastructure as Code, Drift, and Security
+Infrastructure as code defines environments declaratively so that they can be versioned, reviewed, and reproduced (Morris, 2020). Systematic mapping of IaC research identifies configuration quality and security as active concerns (Rahman et al., 2019a), and empirical analysis of IaC scripts has identified recurring security smells (Rahman et al., 2019b). Configuration drift, where the live environment diverges from the declared state through manual or out-of-band changes, undermines these guarantees and is detected by comparing declared and actual state. InfraSentinel treats drift and insecure configuration as first-class incident sources alongside reliability signals.
+2.2.5 Existing Tools and Platforms
+Existing tools address parts of the problem. Table 2 compares representative solutions against the capabilities InfraSentinel proposes to integrate.
+Table 2: Comparison of existing solutions and the proposed framework
+Solution
+Primary function
+Unified signals
+Correlation
+Policy-gated remediation
+Measured false actions
+Small-team fit
+CloudWatch alarms and manual runbooks
+Threshold alerting
+No
+No
+No
+No
+Yes
+AWS DevOps Guru
+ML-based operational insights and recommendations
+Partial
+Partial
+No
+No
+Partial
+AWS Config with Systems Manager Automation
+Configuration rules with automated remediation
+Partial
+No
+Partial
+No
+Yes
+Prometheus with Alertmanager
+Metric alerting and routing
+No
+Partial
+No
+No
+Yes
+Terraform plan and drift detection
+IaC drift detection
+No
+No
+No
+No
+Yes
+Trivy and IaC scanners
+Misconfiguration and vulnerability scanning
+No
+No
+No
+No
+Yes
+StackStorm and Rundeck
+Event-driven and runbook automation
+No
+No
+Partial
+No
+Partial
+Commercial observability suites
+Full-stack monitoring with some automation
+Partial
+Partial
+Partial
+No
+No
+InfraSentinel (proposed)
+Integrated detection, correlation and controlled remediation
+Yes
+Yes
+Yes
+Yes
+Yes
+
+Column key: correlation = cross-signal correlation of causes; unified signals = reliability, security and drift signals in one view; policy-gated remediation = actions governed by policy with an approval step; measured false actions = systematic evaluation of wrong or unnecessary actions. Ratings are indicative and based on published vendor and project documentation (Amazon Web Services, n.d.-a, n.d.-b; Aqua Security, n.d.; HashiCorp, n.d.; Prometheus Authors, n.d.; StackStorm, n.d.). Feature sets evolve and will be re-verified before final submission.
+2.3 The Gap: Why InfraSentinel?
+Existing tools are valuable but leave important gaps for teams that need reliable and secure infrastructure without large operations organisations:
+Gap 1 - Siloed Signals: Metrics, logs, security findings, drift reports, and deployment events live in separate tools. Engineers must correlate them by hand, which slows diagnosis.
+Gap 2 - Detection Without Controlled Action: Most tools stop at alerting. Where remediation exists, it is attached to single rules and lacks risk classification, approval, and rollback.
+Gap 3 - Unmeasured Automation Safety: Automated actions are rarely evaluated for how often they act on non-faults or the wrong resource, so confidence in automation is based on assumption rather than evidence.
+Gap 4 - Weak Link Between Incidents and Changes: Few tools explicitly connect an incident to the deployment, Terraform apply, or console change that most plausibly caused it.
+Gap 5 - Lack of Reproducible Quantitative Evaluation: Published comparisons of integrated approaches against realistic baselines, using controlled fault injection and repeated trials, are limited.
+Gap 6 - Limited Accessibility: Enterprise platforms assume budgets and expertise that small teams, start-ups, and emerging-market businesses often lack.
+Gap 7 - Provider Lock-in: Native tools are tied to a single provider, which complicates extension to other environments such as Kubernetes.
+InfraSentinel directly addresses these gaps by providing:
+Unified ingestion of metrics, logs, configuration state, and change events
+Cross-signal correlation producing ranked, evidence-backed root-cause hypotheses
+A catalogue of risk-classed remediation actions governed by policy-as-code
+Approval workflows, dry-runs, verification, rollback, and a tamper-evident audit trail
+A controlled-experiment methodology that quantifies detection, recovery, accuracy, and false-action rates
+An open-source technology stack sized for small instances
+An extensible provider-adapter architecture with generic incident and remediation interfaces
+CHAPTER THREE: PROJECT METHODOLOGY
+3.1 Research Approach and Justification
+The project will follow Design Science Research, in which a purposeful artefact is designed, built, and rigorously evaluated to address a relevant problem (Hevner et al., 2004; Peffers et al., 2007). Design Science is appropriate because the contribution is a working framework whose usefulness must be demonstrated. The evaluation stage will use controlled experimentation, in which faults are injected under repeatable conditions and outcomes are measured against comparison arms (Wohlin et al., 2012).
+Development will be iterative and incremental. Rather than completing each layer horizontally, the project will first build a thin vertical slice (one scenario taken from detection to verified recovery) and then widen it. This approach exposes integration problems early, keeps scope under control, and suits a single-developer project with a fixed deadline. It was preferred over a strict waterfall approach because the correlation and policy designs depend on empirical feedback from the testbed.
+The six project phases map onto the Design Science activities as follows: Phase 1 (problem identification and objectives), Phase 2 (testbed and baseline), Phases 3 to 5 (design and development), and Phase 6 (demonstration, evaluation, and communication).
+3.2 Approach to Analysis of Requirements
+3.2.1 Users of the System
+The users of InfraSentinel include:
+Platform Engineers: operate AWS-hosted services and configure adapters, policies, and experiments
+Approvers: decide on remediation that requires human authorisation
+Security Analysts: triage security and drift findings
+Auditors: review the audit trail and system actions
+System Administrators: manage users, roles, and platform configuration
+3.2.2 Project Goal
+The main goal is to develop and evaluate a framework that shortens the path from infrastructure problem to verified recovery, improves the accuracy of detection and diagnosis, and keeps automated actions within explicit, auditable safety limits.
+3.2.3 Requirement Gathering Tools and User Requirements
+Requirement gathering will combine several methods:
+Document Analysis: Review of site reliability engineering literature, incident-handling standards, benchmark guidance, and vendor documentation to establish the capabilities, terminology, and baselines relevant to the framework.
+Questionnaires: A short survey distributed to cloud and DevOps practitioners, with a target of at least 30 responses, to quantify how incidents are currently detected, diagnosed, and resolved, and how automation is trusted.
+Interviews: Semi-structured interviews with five to eight practitioners from small and medium-sized teams to understand pain points, safety concerns about automation, and desired approval controls.
+Observation and Log Analysis: Review of incident and deployment history from systems the author has previously built and deployed, to identify realistic failure modes and the evidence engineers actually used to diagnose them.
+Participation will be voluntary, informed consent will be obtained, and responses will be anonymised and stored securely in line with the Data Protection Act, 2019 (Republic of Kenya, 2019). The synthesised requirements are expected to emphasise:
+Fewer, better-explained alerts that name the likely cause
+Confidence that automated actions cannot damage production resources
+Human approval for actions with meaningful risk
+A clear audit trail of what the system did and why
+Low resource overhead and simple deployment
+Support for the tools teams already use, such as Terraform and Prometheus
+3.2.4 Functional and Non-Functional Requirements
+Functional Requirements (summary):
+Register and configure provider adapters
+Collect and normalise metrics, logs, configuration state, and change events
+Detect metric anomalies, insecure configuration, and Terraform drift
+Classify incidents by type and severity
+Correlate signals and rank root-cause hypotheses with evidence
+Recommend remediation from a risk-classed catalogue
+Evaluate proposed actions against policy and route them to auto-approval, human approval, or blocking
+Execute approved actions with dry-run, verify recovery, and roll back on failure
+Record every decision and action in a tamper-evident audit log
+Present incidents, findings, approvals, and results on a dashboard and via notifications
+Support scripted fault injection and metric capture for experiments
+Non-Functional Requirements (summary):
+Safety: no action outside the allowlist; kill switch available at all times
+Reliability: the framework monitors itself and does not act on its own control plane
+Performance: ingestion-to-incident latency of no more than 30 seconds under nominal load
+Security: least-privilege access, encrypted secrets, role-based access control
+Extensibility: new providers added by implementing the adapter interface
+Resource efficiency: operable on small instances, with overhead measured and reported
+Reproducibility: all experiments scripted and version-controlled
+3.3 Analysis Approach and Justification
+The analysis combines four techniques, each chosen for a specific purpose:
+Problem Decomposition by Control Loop: The monitor, analyse, plan, execute loop (Figure 1) decomposes the system into separable concerns that can be specified, built, and tested independently.
+Use Case and Activity Analysis: Use case, system context, and activity models establish who interacts with the system, what crosses its boundary, and how control and information move between the layers of the framework.
+Threat Modelling of the Remediation Path: Because the framework can change production infrastructure, the remediation path will be analysed using STRIDE-style threat categories (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege) to derive controls such as signed requests, role separation, and tamper-evident auditing.
+Failure Mode Analysis of Actions: Each catalogue action will be reviewed for what happens if it is applied to the wrong resource, applied twice, or fails midway. The results determine its risk class, reversibility, and required verification.
+For incident correlation, the project will use deterministic, rule-based and graph-based scoring (temporal proximity, resource topology, and recent change events) rather than a trained model. This choice is justified because the method needs no historical training data, produces explanations an engineer can inspect, is straightforward to test, and avoids the risk of unexplained recommendations driving production changes. Metric anomaly detection will use sustained-threshold and exponentially weighted moving-average methods. Execution authority rests only with the policy engine; no statistical or generative component can authorise an action.
+3.4 Design Tools and Methodologies
+All design models are drawn in Unified Modeling Language (UML 2.x) notation, using PlantUML so that diagrams are stored as version-controlled text:
+UML Use Case Diagrams: Mapping of actor interactions with system functions, including include and extend relationships, ensuring all critical workflows are captured.
+UML Component Diagrams: Definition of the system context (external actors and systems) and of the layered system architecture, including the provider adapter layer.
+UML Activity Diagrams: Modelling of control and information flow across swimlanes, and of the experiment run procedure.
+UML Class Diagrams: Data model showing classes such as resources, signals, incidents, remediation runs, and approvals with their multiplicities, mapped to a relational schema normalised to third normal form (3NF).
+UML Sequence Diagrams: Detailed modelling of the detection-to-remediation workflow, including approval and verification steps and alternative flows.
+UML State Machine Diagrams: A state machine describing the incident lifecycle and the guard conditions for each transition.
+API Design: RESTful endpoint design documented with OpenAPI, following standard HTTP conventions.
+Infrastructure as Code and Policy as Code: Terraform modules for the testbed and Rego policies for remediation governance, both version-controlled and reviewed through pull requests.
+3.5 Experimental Design and Evaluation Methodology
+3.5.1 Testbed
+Experiments will run in an isolated, Terraform-managed AWS sandbox in eu-west-1 hosting a reference three-tier application (Nginx, FastAPI, and a database) on small instances. The sandbox has its own network boundary and identity permissions separate from any production resources. Between runs the environment is reset to a clean, known state through Terraform; Figure 2 shows the full run procedure as an activity diagram. The control plane runs outside the fault domain of the application tier so that the observer does not fail with the system it observes.
+
+Figure 2: UML Activity Diagram - Experiment Run Procedure
+3.5.2 Experiment Scenarios
+Six scenarios will be run. Locust will generate ramp, spike, and soak load profiles as background traffic in the reliability and remediation scenarios so that conditions resemble real use and scaling behaviour is exercised.
+Table 3: Controlled experiment scenarios
+ID
+Scenario and fault injection
+Ground truth
+Primary metrics
+Comparison arms
+E1
+CPU overload: stress-ng saturation plus a Locust spike on the web tier
+Injection timestamp; service objective breach
+MTTD, MTTR, remediation success
+A: alarm and manual runbook. B: alarm to SSM Automation
+E2
+Service failure: application process or container stopped on a target instance
+Injection timestamp
+MTTD, MTTR
+A and B
+E3
+Terraform drift: out-of-band changes via the AWS CLI, with unchanged controls
+Labelled drifted and unchanged resources
+Precision, recall, F1, detection latency
+Terraform plan run on schedule; AWS Config
+E4
+Insecure configuration: seeded misconfigurations (open ports, public storage, unencrypted volumes, wildcard permissions) with compliant controls
+Labelled seeded and compliant resources
+Precision, recall, F1
+Trivy scan alone; AWS Config managed rules
+E5
+Failed deployment: faulty release (bad image tag, broken setting, failing health check) amid unrelated change events
+Identifier of the causal deployment
+Top-1 and top-3 correlation accuracy, MTTD, time to rollback decision
+A: manual log inspection. B: alarms only
+E6
+Automated remediation: mixed sequence of true faults and decoys (benign spike, maintenance window, flapping metric, duplicate alerts)
+Labelled true faults and decoys
+Remediation success, false-action rate, policy block rate, approval latency
+B: ungated native automation
+
+3.5.3 Comparison Arms and Fairness
+Arm A represents common practice: static CloudWatch alarms with manual execution of a written runbook. Arm B represents native automation: a CloudWatch alarm or AWS Config rule triggering an SSM Automation action without policy gating. Arm C is InfraSentinel. To avoid an unfair advantage, CloudWatch detailed (one-minute) monitoring will be enabled for the baseline arms and thresholds will be tuned in pilot runs. Because manual runs are labour-intensive, Arm A will use at least 10 repetitions per scenario, while the automated arms use at least 20.
+3.5.4 Evaluation Metrics
+Table 4: Evaluation metrics and definitions
+Metric
+Definition
+Mean time to detect (MTTD)
+Time from fault injection to incident creation or alert. Reported as median and interquartile range.
+Mean time to recover (MTTR)
+Time from fault injection to verified restoration of service objectives (p95 latency and error rate within limits).
+Precision, recall, F1
+Detection accuracy for drift and insecure configuration against labelled ground truth.
+Correlation accuracy
+Share of incidents where the true causal change event is ranked first (top-1) or within the first three (top-3).
+Remediation success rate
+Verified recoveries divided by remediation attempts.
+False-action rate
+Actions executed on non-fault conditions or on the wrong target, divided by all executed actions.
+Policy block rate and approval latency
+Proposed actions denied by policy, and time taken for a human decision. Approval latency is reported separately from automated MTTR.
+Framework overhead
+CPU and memory consumed by the framework on the instances it runs on.
+
+3.5.5 Procedure and Statistical Analysis
+Each run follows a fixed procedure: reset the environment, warm up for five minutes, start the load profile, inject the fault at a recorded timestamp, observe detection and response, verify recovery, and cool down. Run order is randomised and random seeds are recorded. A small calibration set of pilot runs will be used to tune detection thresholds and correlation weights; these runs are excluded from the evaluation set to avoid leakage.
+Time-based metrics are expected to be non-normal and will be compared with the Mann-Whitney U test (Mann & Whitney, 1947) at alpha = 0.05, with Holm correction across multiple comparisons (Holm, 1979) and the Vargha-Delaney A12 statistic as an effect size (Vargha & Delaney, 2000). Proportions will be reported with Wilson score intervals (Wilson, 1927).
+3.5.6 Threats to Validity
+Internal: burstable instances throttle CPU when credits are exhausted, which could be mistaken for a framework failure. The credit mode will be fixed and credit balance monitored and reported.
+Internal: manual-arm results depend on the operator. A written runbook, timing protocol, and pilot runs will limit bias.
+Construct: synthetic faults may not represent real incidents. Fault types are drawn from published outage analyses and from the author's deployment history.
+External: a single provider and a small reference application limit generalisation. This is stated as a limitation.
+Conclusion: modest sample sizes limit statistical power. Effect sizes and intervals will be reported alongside p-values.
+3.5.7 Safety and Ethical Considerations
+All remediation in experiments is confined to the sandbox. The remediation role is least-privilege and scoped to allowlisted actions, dry-run mode is the default, a kill switch halts execution, and an AWS budget alarm guards against unexpected cost. Interview and questionnaire participants will give informed consent, remain anonymous, and may withdraw at any time.
+CHAPTER FOUR: SOLUTION ANALYSIS AND SPECIFICATION
+4.1 Requirement Analysis
+4.1.1 Functional Requirements
+Provider Adapter Management: Administrators register, configure, enable, and disable adapters for AWS, Terraform, and Prometheus, each implementing the common adapter interface.
+Signal Ingestion: The system collects metrics, logs, health checks, configuration state, and change events on a schedule and normalises them into a common format.
+Metric Anomaly Detection: The system flags sustained threshold breaches and statistically unusual metric behaviour, with configurable windows.
+Security Analysis: The system evaluates resources against a rule set of insecure-configuration checks and records findings with severity.
+Drift Detection: The system compares declared Terraform state with actual state and reports out-of-band changes.
+Incident Classification: Each problem is classified by type (reliability, security, drift, deployment) and severity (P1 to P4).
+Incident Correlation: Related signals are grouped, and candidate causes are ranked with a score and supporting evidence.
+Remediation Recommendation: The leading hypothesis is mapped to one or more catalogue actions with parameters.
+Policy Evaluation: Each proposed action is evaluated against policy and routed to auto-approval, human approval, or blocking.
+Approval Workflow: Approvers review requests with evidence and approve or reject with a comment; requests expire after a configurable period.
+Remediation Execution: Approved actions run as a dry-run followed by live execution, with idempotent behaviour and rollback support.
+Recovery Verification: The system re-checks health and service objectives after an action and closes, rolls back, or escalates accordingly.
+Audit Trail: Every detection, decision, approval, and action is recorded in an append-only, hash-chained log.
+Dashboard and Notifications: Users view incidents, findings, approvals, policies, and audit history, and receive alerts through email or chat channels.
+Experiment Support: The harness records injection, detection, action, and recovery timestamps for every run.
+4.1.2 Non-Functional Requirements
+Safety: Actions outside the allowlist cannot execute. A kill switch halts all execution. The framework never acts on its own control plane.
+Reliability: The framework exposes its own health metrics and fails safe: if it cannot evaluate policy, it takes no action.
+Performance: Metrics are scraped at 15-second intervals; ingestion-to-incident latency does not exceed 30 seconds under nominal load; the dashboard reflects new incidents within 5 seconds.
+Security: HTTPS for all connections, role-based access control, secrets held in a managed secret store, and separate read-only and remediation credentials.
+Extensibility: A new provider is added by implementing the adapter interface without changes to the core engines.
+Resource Efficiency: Components are sized for small instances, and framework overhead is profiled and reported.
+Reproducibility: Testbed provisioning, load profiles, fault injection, and analysis scripts are version-controlled and rerunnable.
+Usability: Incident views show cause hypotheses, evidence, and recommended action on a single screen.
+Maintainability: Core logic is covered by automated unit and integration tests executed in CI on every change.
+4.2 Requirements Modelling
+4.2.1 Class Diagram (Data Model)
+The UML Class Diagram (Figure 3) defines the persistent data model of InfraSentinel, showing classes, attributes, and associations with their multiplicities. Composition is used where a part cannot exist without its whole (for example, hypotheses and evidence belong to an incident). Classes map to relational tables, attributes to columns, and associations to foreign keys. The principal classes and attributes are:
+
+Figure 3: UML Class Diagram - Data Model of InfraSentinel
+Core Classes:
+ADAPTERS: adapter_id (UUID, PK); type (Enum: aws, terraform, prometheus, kubernetes); name; status (Enum: active, degraded, disabled); config_ref (secret reference); created_at
+RESOURCES: resource_id (UUID, PK); adapter_id (FK to ADAPTERS); provider_ref; type; name; tags (JSON); environment; criticality (Enum: low, medium, high); depends_on (array of resource_id)
+SIGNALS: signal_id (PK); resource_id (FK); kind (Enum: metric, log, health_check); name; value (Float); labels (JSON); observed_at
+FINDINGS: finding_id (PK); resource_id (FK); category (Enum: security, drift); rule_id; severity (Enum: low to critical); detail (JSON); status (Enum: open, resolved, suppressed); detected_at
+CHANGE_EVENTS: event_id (PK); resource_id (FK); source (Enum: github, terraform, cloudtrail); kind (deployment, apply, console_change); reference (commit or event identifier); occurred_at
+INCIDENTS: incident_id (PK); exp_run_id (FK, nullable); type (Enum: reliability, security, drift, deployment); severity (P1 to P4); status (per the state model); title; detected_at; resolved_at
+INCIDENT_EVIDENCE: evidence_id (PK); incident_id (FK); evidence_kind (signal, finding, change_event); evidence_ref (UUID); weight (Float)
+HYPOTHESES: hypothesis_id (PK); incident_id (FK); cause; score (Float, 0 to 1); rank (Integer); explanation (Text)
+POLICIES: policy_id (PK); name; version; rule_text (Rego); enabled (Boolean); created_by (FK to USERS); created_at
+ACTIONS: action_id (PK); name; risk_class (Enum: R0 to R3); adapter_type; parameters_schema (JSON); reversible (Boolean)
+REMEDIATION_RUNS: run_id (PK); incident_id (FK); action_id (FK); policy_id (FK); target_resource_id; status (Enum: pending, approved, executing, verified, failed, rolled_back); dry_run (Boolean); verified_outcome (Enum: restored, not_restored); started_at; finished_at
+APPROVALS: approval_id (PK); run_id (FK); approver_id (FK to USERS); decision (Enum: approved, rejected, expired); comment; decided_at
+USERS: user_id (PK); name; email (unique); password_hash; role (Enum: engineer, approver, analyst, auditor, admin); created_at; is_disabled
+AUDIT_LOG: entry_id (PK); actor; event; payload (JSON); prev_hash; hash; created_at
+EXPERIMENT_RUNS: exp_run_id (PK); scenario (E1 to E6); arm (A, B, C); repetition; seed; injected_at; detected_at; recovered_at; outcome (JSON)
+4.2.2 Use Case Diagram
+The UML Use Case Diagram (Figure 4) maps interactions between actors and system functionality. Verifying recovery is included in every remediation run, reviewing evidence is included in every approval, and approval extends remediation only for medium-risk (R2) actions.
+
+Figure 4: UML Use Case Diagram - System Actors and Interactions
+Platform Engineer Use Cases:
+Configure provider adapters
+Define and manage policies
+Monitor infrastructure health
+Review incident evidence and root-cause hypotheses
+Run a dry-run or execute remediation
+Activate the kill switch
+Run a controlled experiment
+Approver, Security Analyst, and Auditor Use Cases:
+Approver: approve or reject remediation; review incident evidence; receive notifications
+Security Analyst: review security findings; review drift reports; review incident evidence
+Auditor: query the audit log; monitor infrastructure health
+Secondary Actors:
+Cloud Providers (AWS, Terraform, Prometheus): supply telemetry and receive approved actions
+Notification Services: deliver alerts and approval requests
+4.2.3 System Context Diagram
+The UML Component Diagram in Figure 5 establishes the system context and boundaries. The InfraSentinel system is shown with the external actors and systems it depends on or serves:
+
+Figure 5: UML Component Diagram - System Context
+Platform Engineer: configures the system and views incidents
+Approver: receives approval requests and returns decisions
+Security Analyst: triages findings and tunes rules
+Auditor: queries audit records
+AWS APIs: provide metrics, logs, state, and events, and receive approved actions
+Terraform: provides plan output and state, and receives approved applies
+Prometheus: provides metrics and alerts
+GitHub: provides deployment and change events
+Notification Services: deliver alerts and approval requests
+Experiment Harness: injects load and faults and receives timestamps and results
+4.2.4 Sequence Diagram
+The UML Sequence Diagram (Figure 6) models the workflow from detection to approved remediation and verification, using a medium-risk action requiring human approval.
+
+Figure 6: UML Sequence Diagram - Incident Detection to Approved Remediation
+Sequence Steps:
+Cloud targets send metrics, logs, configuration state, and change events to the provider adapters
+Adapters pass normalised signals to the intelligence engine
+The intelligence engine detects an anomaly or finding and classifies the incident
+The engine correlates signals and ranks root-cause hypotheses
+The engine sends the incident and a recommended action to the policy engine
+The policy engine evaluates allowlist, window, blast radius, and confidence
+For a medium-risk (R2) action, an approval request is sent to the approver
+The approver approves or rejects with a comment
+The policy engine passes the authorised plan to the orchestrator
+The orchestrator performs a dry-run and then executes through the adapter
+The adapter applies the remediation action to the target
+The orchestrator requests recovery verification
+The verifier collects post-action signals through the adapter
+If service objectives are restored, the incident is resolved; otherwise the action is rolled back and the incident escalated
+Alternate flows: a rejected request ends in escalation; a policy-denied action is blocked and escalated; a failed verification triggers rollback; and the kill switch can halt execution at step 10 at any time.
+4.2.5 Activity Diagram
+The UML Activity Diagram (Figure 7) shows how control and information flow through the framework, using swimlanes for the responsible layer and object stores for persistent data.
+
+Figure 7: UML Activity Diagram - Control and Information Flow
+Swimlanes:
+Intelligence: collects and normalises signals, detects and classifies problems, correlates causes, and recommends an action
+Governance: evaluates policy, routes the action (block, human approval, or automatic approval), and records the audit trail
+Execution: performs a dry-run, executes the action, verifies recovery, and resolves or rolls back
+Presentation: updates the dashboard and sends notifications
+Persistent Stores:
+Signal and inventory store
+Findings and incident store
+Audit log (append-only)
+4.2.6 State Machine Diagram
+The UML State Machine Diagram for the incident lifecycle (Figure 8) defines the states an incident passes through and the conditions for each transition. An incident starts as Detected, is classified, correlated, and given a recommendation, and then follows one of three paths: automatic approval for low-risk actions that pass policy, human approval for medium-risk actions, or blocking when policy denies the action. Approved actions are executed and verified; incidents end as Resolved when objectives are restored, or are Rolled Back and Escalated for manual handling when they are not. Benign conditions such as maintenance windows are Suppressed.
+
+Figure 8: UML State Machine Diagram - Incident Lifecycle
+CHAPTER FIVE: SOLUTION DESIGN
+5.1 Technology Stack
+Backend and Intelligence:
+Python 3.11 and FastAPI: REST API and orchestration, with automatic OpenAPI documentation
+Pydantic: data validation and serialisation
+SQLAlchemy and PostgreSQL: incident, finding, policy, and audit storage
+boto3: AWS API access for EC2, CloudWatch, CloudTrail, Systems Manager, S3, IAM, and Auto Scaling
+Terraform CLI: plan output and state for drift detection
+Open Policy Agent (Rego): policy-as-code evaluation of proposed remediation
+APScheduler or asyncio tasks: scheduled collection and evaluation cycles
+Observability and Security Tooling:
+Prometheus, node_exporter, and Alertmanager: metrics collection and alert webhooks
+CloudWatch Logs and CloudTrail: logs and change events
+Trivy: infrastructure-as-code and container misconfiguration scanning
+Custom rule set mapped to the CIS AWS Foundations Benchmark (Appendix B)
+Frontend:
+React with TypeScript (Vite): incident, approval, finding, policy, and audit views
+Recharts: time-series and result visualisation
+Grafana (optional): supplementary metric dashboards
+Infrastructure, Delivery, and Experimentation:
+Terraform with S3 and DynamoDB remote state: testbed provisioning
+Docker and ECR: containerisation and image storage
+GitHub Actions with OIDC: CI/CD, tests, linting, and scanning
+Locust: load profile generation
+stress-ng and AWS CLI scripts: fault injection (AWS Fault Injection Service as an optional extension)
+pytest: unit and integration testing
+Python with pandas and SciPy: statistical analysis of experiment results
+5.2 Architecture Overview
+InfraSentinel follows a layered architecture, shown as a UML Component Diagram in Figure 9, in which each layer uses the services of the layer beneath it. The detailed interactions between components are shown in the sequence diagram (Figure 6).
+
+Figure 9: UML Component Diagram - Layered System Architecture
+Provider Adapter Layer: Adapters isolate all provider-specific code behind a common interface, so the layers above are provider-agnostic.
+Ingestion and Storage Layer: A normaliser converts adapter output into a common signal schema, an event queue decouples collection from analysis, and PostgreSQL holds the shared knowledge store.
+Intelligence Layer: Metric anomaly detection, security analysis, drift analysis, the incident classifier, and the correlation engine produce incidents with ranked hypotheses.
+Execution Layer: The orchestrator executes authorised plans, the verifier checks recovery, and rollback and kill-switch functions provide recovery paths.
+Governance Layer: The policy engine, approval workflow, and hash-chained audit log decide whether and how an action may proceed and record why.
+Presentation Layer: A FastAPI REST interface, a React dashboard, and notification channels expose the system to users.
+Communication Patterns:
+RESTful HTTPS for the API; JWT bearer tokens for stateless authentication
+Asynchronous queue-based messaging between ingestion and analysis
+Webhooks from Alertmanager and GitHub for alerts and change events
+Email and chat webhooks for asynchronous notifications
+5.3 Provider Adapter Design
+Every provider is integrated through the same adapter interface (Table 5). The interface is the key extensibility mechanism: connecting a new environment requires implementing these operations without modifying the core engines.
+Table 5: Provider adapter interface
+Operation
+Purpose
+discover_resources()
+Enumerate resources and their dependencies to build the inventory and topology
+collect_signals(window)
+Return normalised metrics, logs, and health checks for a time window
+get_change_events(since)
+Return deployments, applies, and console changes since a time
+get_desired_state() / get_actual_state()
+Return declared and observed configuration for drift and security analysis
+list_actions()
+Advertise supported remediation actions with their risk class and parameters
+execute(action, params, dry_run)
+Perform or simulate a remediation action
+verify(check)
+Run post-action health checks and report the outcome
+
+Table 6: Adapters and implementation status
+Adapter
+Sources and targets
+Status
+AWS
+EC2, CloudWatch, CloudTrail, Systems Manager, S3, IAM, Auto Scaling
+In scope (version 1)
+Terraform
+Plan output and remote state
+In scope (version 1)
+Prometheus
+HTTP query API and Alertmanager webhooks
+In scope (version 1)
+Kubernetes
+Cluster API, events, and workload health
+Interface specified; implementation deferred
+
+5.4 Detection and Correlation Design
+Metric Anomaly Detection: A sustained-threshold rule (for example, CPU above a limit for consecutive evaluation windows) is combined with an exponentially weighted moving average and z-score check to catch deviations from learned baselines. Evaluation windows and thresholds are tuned on the calibration set.
+Security Analysis: Resources are evaluated against a rule set of insecure-configuration checks (Appendix B) using AWS APIs, with Trivy used for infrastructure-as-code and container scanning.
+Drift Analysis: The Terraform adapter runs plan in refresh-only and detailed-exit-code modes to find differences between declared and actual state, and links each difference to the corresponding change event where available.
+Incident Classification: Each problem is assigned a type (reliability, security, drift, deployment) and a severity (P1 to P4) derived from the criticality of the affected resource and the impact on service objectives.
+Correlation Engine: Signals are grouped within a time window and mapped onto the resource-dependency graph. Each candidate cause receives a score that combines temporal proximity to the incident, topological closeness to the affected resource, recency of related change events, and signal severity. Weights are tuned on the calibration set only. The output is a ranked list of hypotheses with the evidence behind each, so that an engineer can see why a cause was suggested.
+5.5 Policy-Controlled Remediation Design
+Remediation actions are held in a catalogue and classified by risk (Table 7). The autonomy level for each class is decided by policy rather than by code.
+Table 7: Remediation action catalogue and risk classes
+Risk class
+Example actions
+Default handling
+R0 Observe
+Notify, open incident, attach evidence
+Always allowed
+R1 Low risk, reversible
+Restart application service or container
+Auto-approved if all policy checks pass
+R2 Medium risk
+Scale out; revert out-of-band security group change; apply targeted Terraform correction; roll back deployment to previous image
+Human approval required
+R3 High risk
+Terminate instances, delete resources, change identity permissions
+Blocked; manual handling only
+
+Policy Checks:
+Allowlist: the action is permitted for the resource and environment tag
+Risk class versus autonomy: the class is allowed to run without, or only with, approval
+Confidence: the leading hypothesis score meets the configured threshold for the automatic path
+Cooldown and rate limit: no repeated actions on the same resource within a window
+Blast radius: one resource per action in the sandbox, and never the control plane
+Maintenance and freeze windows: no automatic action during declared windows
+Dry-run: the action must succeed in simulation before live execution
+Separation of duties: approvers must hold the approver role and cannot approve their own requested change
+Execution Safeguards:
+Verification after every action, with rollback and escalation if service objectives are not restored
+Hash-chained audit entries so that tampering is detectable
+A kill switch that halts all execution immediately
+5.6 Input Design - User Interfaces
+Primary Input Forms and Screens:
+1. Adapter Configuration Form: Adapter type (selection), name (text, required), credential reference (text, required), scrape or poll interval (number, 15 to 3600 seconds), enable toggle, and Save button.
+2. Policy Editor: Policy name (text), version (auto-increment), Rego rule text (code editor with validation), enable toggle, Test button against sample incidents, and Publish button.
+3. Approval Decision Screen: Incident summary, ranked hypotheses, evidence list, proposed action with parameters, dry-run result, Approve and Reject buttons, and a required comment (text, up to 500 characters).
+4. Incident View: Timeline of signals and change events, severity and status, correlated evidence, recommended actions, and recovery verification result.
+5. Findings View: Filterable list of security and drift findings by severity, resource, and status, with suppress and resolve controls.
+6. Audit Log View: Searchable, read-only list of recorded events with hash-chain integrity indicator.
+7. Experiment Run Configuration: Scenario (E1 to E6), arm (A, B, C), repetitions (number), load profile (ramp, spike, soak), seed (number), and Start button.
+5.7 Validation and Error Handling
+Frontend Validation:
+Required-field checks and inline error messages before submission
+Rego syntax validation in the policy editor before publishing
+Comment required on every approval decision
+Backend Validation (FastAPI and Pydantic):
+Schema validation of all requests and adapter outputs
+Enumeration checks for incident types, severities, risk classes, and statuses
+Parameter validation against each action's parameter schema
+Rejection of any action not in the catalogue or outside the allowlist
+Error Handling:
+Timeouts and retries with backoff for provider API calls
+Fail-safe behaviour: if policy cannot be evaluated or an adapter is unavailable, no action is taken and an alert is raised
+Circuit breaker on adapters that repeatedly fail
+Structured logging with correlation identifiers for debugging
+Idempotent execution so that retried actions do not apply twice
+5.8 Security Design
+Authentication and Authorisation:
+Passwords hashed with bcrypt or Argon2; JWT access tokens with short expiry and refresh
+Role-based access control for engineer, approver, analyst, auditor, and administrator roles
+Separation of duties between those who request and those who approve actions
+Cloud Identity and Secrets:
+A read-only observer role for collection and a separate, tightly scoped remediation role limited to allowlisted actions with a permission boundary
+Secrets held in AWS Secrets Manager or Systems Manager Parameter Store, never in code or images
+GitHub Actions authenticates through OIDC rather than long-lived keys
+Data and Platform Protection:
+TLS for all data in transit; encryption at rest for storage volumes
+Rate limiting on authentication endpoints and signed webhooks for inbound events
+Append-only, hash-chained audit log for tamper evidence
+Self-Protection:
+The control plane runs outside the fault domain of the managed workload and is excluded from remediation targets
+Dependency and container image scanning with Trivy in CI on every change
+5.9 Hardware and Software Requirements
+5.9.1 Minimum Hardware Requirements
+For Development:
+Laptop or desktop with at least 8 GB RAM and a quad-core processor
+50 GB free storage for containers, images, and logs
+Stable internet connection for AWS access
+For the Testbed:
+Small burstable AWS instances (t3.micro class) for the reference application tiers
+A dedicated small instance or local container host for the control plane during evaluation
+For Users (Dashboard):
+Any device with a modern web browser (Chrome, Firefox, Edge, Safari)
+Screen resolution of 1024 x 768 or higher
+5.9.2 Minimum Software Requirements
+Ubuntu 22.04 LTS or later (WSL2 acceptable for development)
+Python 3.11 or higher; Node.js 18 or later
+Docker and Docker Compose
+Terraform 1.x and AWS CLI v2
+PostgreSQL 15 or higher
+Prometheus, Alertmanager, and Open Policy Agent
+Git for version control; GitHub account for CI/CD
+Locust, stress-ng, pytest, and Postman for testing
+kind and kubectl for later Kubernetes work
+5.10 Deployment Configuration
+Development Environment:
+Local Docker Compose stack: API, PostgreSQL, Prometheus, and OPA
+Local reference application for rapid iteration
+Hot reload for the API and dashboard
+Testbed Environment:
+Terraform modules for network, compute, reference application, monitoring, and identity
+Remote state in S3 with DynamoDB locking
+Environment reset to a clean state between experiment runs
+Scheduled shutdown outside experiment windows and an AWS budget alarm to control cost
+Continuous Integration and Delivery:
+Automated tests, linting, and formatting checks on every push
+Trivy scans of code, infrastructure definitions, and container images
+Terraform format, validate, and plan checks on pull requests
+Images built on CI runners and pushed to ECR, then pulled by target hosts at deploy time
+Manual approval for changes to the testbed in a shared environment
+5.11 Integration Points
+AWS APIs (boto3): Metrics from CloudWatch, change events from CloudTrail, command execution through Systems Manager, and resource state from EC2, S3, IAM, and Auto Scaling.
+Terraform: Plan output and remote state read through the Terraform CLI; targeted applies executed only after approval.
+Prometheus and Alertmanager: Metric queries over the HTTP API and alerts received through a webhook receiver.
+GitHub: Deployment and workflow events received through signed webhooks as change events.
+Notification Channels: Transactional email and chat webhooks for alerts and approval requests.
+Locust and Fault Injectors: Load generation results exported as CSV; fault injection scripts write timestamps to the experiment event log.
+CHAPTER SIX: PROJECT PLANNING
+6.1 Project Schedule
+The project will run from November 2026 to November 2027 across six phases (Figure 10 and Table 8). A vertical slice demonstrating one scenario end to end is a milestone at the end of Phase 3, which reduces integration risk before the intelligence and governance components are widened.
+
+Figure 10: Project Schedule - Gantt Chart
+Table 8: Project phases, deliverables, and timeline
+Phase
+Period
+Main deliverables
+1. Research and requirements
+Nov 2026 - Jan 2027
+Literature review, research gap, requirements, evaluation methodology, pre-set thresholds
+2. Infrastructure testbed
+Feb - mid Mar 2027
+Terraform sandbox, reference application, baseline behaviour records
+3. Observability and detection
+Mar - Apr 2027
+Adapters, metrics and logging, security checks, drift detection, incident classification; vertical slice demonstration
+4. Intelligence and remediation
+May - Jun 2027
+Correlation engine, recommendations, policy engine, approval workflow, verification
+5. Dashboard and integration
+Jul 2027
+Dashboard, API integration, notifications, deployable system
+6. Experiments and documentation
+Late Jul - Oct 2027
+Six experiments, statistical analysis, final report, defence preparation
+
+6.2 Budget Estimate
+The project relies mainly on open-source tools and the author's own equipment, so the principal costs are cloud usage, connectivity, and documentation. Figures are estimates in Kenya shillings (KES) and AWS costs will be validated with the AWS pricing calculator.
+Table 9: Budget estimate
+Item
+Description
+Estimate (KES)
+AWS usage
+Small instances run during experiment windows, storage, monitoring, and data transfer over about ten months
+8,000
+Internet connectivity
+Data bundles for development, cloud access, and literature access over ten months
+15,000
+Domain name
+Optional custom domain for the dashboard
+1,500
+Research instruments
+Airtime and transport for interviews and survey distribution
+4,000
+Printing and binding
+Proposal and final report copies
+6,000
+Open-source software and GitHub
+Prometheus, Terraform, Trivy, OPA, Locust, and standard GitHub plan
+0
+Contingency (10%)
+Unforeseen costs
+3,450
+Total
+
+37,950
+
+6.3 Risk Management
+Table 10: Risk register and mitigation
+Risk
+Likelihood / impact
+Mitigation
+Small instances run out of CPU or memory, or CPU credits are exhausted
+Medium / High
+Profile early; fix credit mode and monitor balance; run the control plane separately or locally during development
+Scope creep across six phases
+High / High
+Vertical slice first; Kubernetes adapter deferred; dashboard kept minimal
+A remediation action damages the testbed
+Medium / Medium
+Sandbox isolation, allowlist, dry-run default, kill switch, rebuild from Terraform
+AWS cost overrun
+Medium / Medium
+Budget alarms, scheduled shutdown, destroy resources after experiment batches
+Too few practitioner responses
+Medium / Low
+Fall back on document analysis and own incident history; widen distribution channels
+Results show no significant improvement
+Medium / Medium
+Report honestly; analyse effect sizes and failure cases; increase repetitions where feasible
+Power or internet outages
+High / Medium
+Local development environment, frequent commits to remote repositories, offline documentation, mobile data fallback
+Documentation falls behind implementation
+Medium / High
+Write each chapter alongside its phase; reserve the final phase for evaluation and editing
+
+6.4 Expected Deliverables
+The InfraSentinel framework: adapters, intelligence layer, governance and execution layer, API, and dashboard
+The Terraform testbed, reference application, and experiment scripts
+A dataset of experiment results with statistical analysis
+The final project report and a defence presentation
+Open, documented adapter interfaces to support future providers such as Kubernetes
+CHAPTER SEVEN: CONCLUSION AND RECOMMENDATIONS
+InfraSentinel addresses a practical need: giving small teams a way to detect infrastructure problems earlier, understand their likely causes, and respond through controlled, auditable automation. The design, requirements, and evaluation plan set out in this proposal demonstrate the feasibility of the work and the rigour with which its value will be tested.
+The framework aims to bridge existing gaps by offering:
+Unified observation of reliability, security, and configuration drift
+Cross-signal correlation with explainable root-cause hypotheses
+Policy-controlled, risk-classed remediation with human approval where needed
+Verified recovery with rollback and a tamper-evident audit trail
+A reproducible, quantitative evaluation against realistic baselines
+An extensible provider architecture ready for further environments
+Recommendations for Implementation:
+Vertical Slice First: Demonstrate one scenario end to end before widening, to expose integration issues early.
+Fix Thresholds Early: Record success thresholds and statistical tests before running experiments, to protect the credibility of results.
+Keep Safety Central: Treat policy gates, dry-runs, and the kill switch as core features and not as additions, and measure their effect.
+Control the Testbed: Document and pin burstable-instance behaviour, reset the environment between runs, and script every experiment.
+Limit Scope Deliberately: Defer Kubernetes and any machine-learning components to future work unless time remains after the evaluation.
+Write Alongside Development: Draft each report chapter during its phase so that the final phase can focus on analysis and editing.
+Seek Early Feedback: Share the vertical slice and early results with the supervisor and practitioners to refine requirements.
+Plan for Reuse: Publish the adapter interfaces and experiment scripts so that others can extend and replicate the work.
+Future work includes the Kubernetes adapter, additional cloud providers, assisted explanation of incidents using language models under the same policy controls, and longer-term evaluation on live workloads.
+REFERENCES
+Amazon Web Services. (n.d.-a). Amazon DevOps Guru user guide. https://docs.aws.amazon.com/devops-guru/
+Amazon Web Services. (n.d.-b). AWS Config developer guide and AWS Systems Manager user guide. https://docs.aws.amazon.com/
+Aqua Security. (n.d.). Trivy [Software and documentation]. https://github.com/aquasecurity/trivy
+Beyer, B., Jones, C., Petoff, J., & Murphy, N. R. (Eds.). (2016). Site reliability engineering: How Google runs production systems. O'Reilly Media.
+Center for Internet Security. (n.d.). CIS Amazon Web Services Foundations Benchmark. https://www.cisecurity.org/benchmark/amazon_web_services
+Cichonski, P., Millar, T., Grance, T., & Scarfone, K. (2012). Computer security incident handling guide (NIST Special Publication 800-61, Rev. 2). National Institute of Standards and Technology. https://doi.org/10.6028/NIST.SP.800-61r2
+Dang, Y., Lin, Q., & Huang, P. (2019). AIOps: Real-world challenges and research innovations. In Proceedings of the 41st International Conference on Software Engineering: Companion (ICSE-Companion) (pp. 4-5). IEEE.
+Dempsey, K., Chawla, N. S., Johnson, A., Johnston, R., Jones, A. C., Orebaugh, A., Scholl, M., & Stine, K. (2011). Information security continuous monitoring (ISCM) for federal information systems and organizations (NIST Special Publication 800-137). National Institute of Standards and Technology. https://doi.org/10.6028/NIST.SP.800-137
+Forsgren, N., Humble, J., & Kim, G. (2018). Accelerate: The science of lean software and DevOps. IT Revolution Press.
+Gunawi, H. S., Hao, M., Suminto, R. O., Laksono, A., Satria, A. D., Adityatama, J., & Eliazar, K. J. (2016). Why does the cloud stop computing? Lessons from hundreds of service outages. In Proceedings of the Seventh ACM Symposium on Cloud Computing (SoCC '16) (pp. 1-16). ACM.
+HashiCorp. (n.d.). Terraform documentation. https://developer.hashicorp.com/terraform
+Hevner, A. R., March, S. T., Park, J., & Ram, S. (2004). Design science in information systems research. MIS Quarterly, 28(1), 75-105.
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2), 65-70.
+IBM Corporation. (2005). An architectural blueprint for autonomic computing (3rd ed.) [White paper]. IBM.
+Kephart, J. O., & Chess, D. M. (2003). The vision of autonomic computing. Computer, 36(1), 41-50. https://doi.org/10.1109/MC.2003.1160055
+Mann, H. B., & Whitney, D. R. (1947). On a test of whether one of two random variables is stochastically larger than the other. The Annals of Mathematical Statistics, 18(1), 50-60.
+Morris, K. (2020). Infrastructure as code: Dynamic systems for the cloud age (2nd ed.). O'Reilly Media.
+Notaro, P., Cardoso, J., & Gerndt, M. (2021). A survey of AIOps methods for failure management. ACM Transactions on Intelligent Systems and Technology, 12(6), Article 81.
+Peffers, K., Tuunanen, T., Rothenberger, M. A., & Chatterjee, S. (2007). A design science research methodology for information systems research. Journal of Management Information Systems, 24(3), 45-77.
+Prometheus Authors. (n.d.). Prometheus documentation. https://prometheus.io/docs/
+Rahman, A., Mahdavi-Hezaveh, R., & Williams, L. (2019a). A systematic mapping study of infrastructure as code research. Information and Software Technology, 108, 65-77.
+Rahman, A., Parnin, C., & Williams, L. (2019b). The seven sins: Security smells in infrastructure as code scripts. In Proceedings of the 41st International Conference on Software Engineering (ICSE '19) (pp. 164-175). IEEE.
+Republic of Kenya. (2019). The Data Protection Act, 2019 (Act No. 24 of 2019). Government Printer.
+StackStorm. (n.d.). StackStorm documentation. https://docs.stackstorm.com/
+Vargha, A., & Delaney, H. D. (2000). A critique and improvement of the CL common language effect size statistics of McGraw and Wong. Journal of Educational and Behavioral Statistics, 25(2), 101-132.
+Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. Journal of the American Statistical Association, 22(158), 209-212.
+Wohlin, C., Runeson, P., Host, M., Ohlsson, M. C., Regnell, B., & Wesslen, A. (2012). Experimentation in software engineering. Springer.
+APPENDICES
+Appendix A: Interview and Questionnaire Outline
+Interview Topics (semi-structured, 30 to 40 minutes):
+Role, team size, and the infrastructure operated
+How incidents are currently detected, who is alerted, and how causes are diagnosed
+The most recent significant incident: timeline, evidence used, and time to recover
+Experience with configuration drift and insecure configuration
+Current use of automation in response, and any incident caused by automation
+Conditions under which automated action would be trusted; preferred approval controls
+Tools in use and constraints on cost and operations capacity
+Questionnaire Items (selected):
+Typical time from problem occurring to engineer awareness (ranges)
+Typical time from awareness to recovery (ranges)
+Share of incidents linked to a recent deployment or configuration change (ranges)
+Comfort with automated remediation by action type (five-point scale)
+Importance of audit trails, approvals, and rollback (five-point scale)
+Appendix B: Candidate Security Rule Set
+Table 11: Candidate insecure-configuration checks
+ID
+Check
+Benchmark area
+SEC-01
+Security group allows 0.0.0.0/0 to administrative ports (SSH 22, RDP 3389)
+Networking
+SEC-02
+Security group allows 0.0.0.0/0 on all ports or protocols
+Networking
+SEC-03
+Database port open to 0.0.0.0/0
+Networking
+SEC-04
+Storage bucket without Block Public Access
+Storage
+SEC-05
+Storage bucket without default encryption
+Storage
+SEC-06
+Block storage volume unencrypted
+Storage
+SEC-07
+IAM policy with wildcard action and resource
+Identity and access management
+SEC-08
+Access key older than 90 days
+Identity and access management
+SEC-09
+Instance metadata service does not require version 2
+Compute
+SEC-10
+Audit trail not enabled or log validation disabled
+Logging
+
+Appendix C: Experiment Run Record Template
+Table 12: Fields recorded for every experiment run
+Field
+Description
+Run identifier and seed
+Unique run identifier and random seed
+Scenario and arm
+E1 to E6 and arm A, B, or C
+Repetition number
+Index within the scenario and arm
+Environment state
+Terraform version or commit; instance credit balance at start
+Load profile
+Locust profile (ramp, spike, soak) and parameters
+Timestamps
+Injection, detection, first action, approval (if any), recovery
+Detection and action outcome
+Detected (yes or no); action taken; correct target (yes or no); verified (yes or no)
+Policy decisions
+Auto-approved, approved, rejected, or blocked, with reason
+Resource overhead
+CPU and memory of the framework during the run
+Notes
+Anomalies, interruptions, or deviations from protocol
+
+
