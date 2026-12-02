@@ -7,20 +7,41 @@ framework can be exercised end to end.
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+import os
+import statistics
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.domain import Incident, AuditEvent, Finding
+from app.domain import AuditEvent, ExperimentRun, Finding, Incident
+from app.persistence import PersistenceStore
+from app.adapters.base import AdapterError
 from app.service import ControlPlane
 
 control_plane = ControlPlane()
+database_url = os.getenv("DATABASE_URL", "sqlite:///./.data/infrasentinel.db")
+store = PersistenceStore(database_url)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    store.initialize()
+    store.restore(control_plane)
+    store.persist(control_plane)
+    yield
 
 app = FastAPI(title="InfraSentinel API", version="0.2.0",
-              description="Policy-controlled observability, security analysis and automated incident response.")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],
+              description="Policy-controlled observability, security analysis and automated incident response.",
+              lifespan=lifespan)
+cors_origins = [origin.strip() for origin in os.getenv(
+    "INFRA_SENTINEL_CORS_ORIGINS",
+    "http://localhost:5173,http://localhost:4173",
+).split(",") if origin.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins,
                    allow_methods=["*"], allow_headers=["*"])
 
 
@@ -36,12 +57,28 @@ class KillSwitchUpdate(BaseModel):
 
 class FaultInjectionRequest(BaseModel):
     scenario: str = Field(pattern="^(E1|E2|E3|E4|E5|E6)$")
-    resource_id: str = "web-01"
+    resource_id: str = Field(default="web-01", min_length=1, max_length=80,
+                             pattern="^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+
+
+class ExperimentRequest(FaultInjectionRequest):
+    evaluation_cycles: int = Field(default=1, ge=1, le=10)
 
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"status": "healthy", "execution_enabled": not control_plane.kill_switch.engaged}
+    try:
+        database_ready = store.health()
+    except SQLAlchemyError as error:
+        raise HTTPException(503, f"Database health check failed: {error}") from error
+    return {
+        "status": "healthy",
+        "database": "connected" if database_ready else "unavailable",
+        "environment": "sandbox",
+        "execution_enabled": not control_plane.kill_switch.engaged,
+        "policy_engine": control_plane.policy.engine_name,
+        "prometheus": control_plane.prometheus_status,
+    }
 
 
 @app.get("/api/overview")
@@ -83,6 +120,8 @@ def approve(incident_id: str, decision: DecisionRequest) -> Incident:
         return control_plane.approve(incident_id, decision.actor, decision.comment)
     except (ValueError, KeyError) as error:
         raise HTTPException(409, str(error))
+    finally:
+        store.persist(control_plane)
 
 
 @app.post("/api/incidents/{incident_id}/reject", response_model=Incident)
@@ -91,17 +130,23 @@ def reject(incident_id: str, decision: DecisionRequest) -> Incident:
         return control_plane.reject(incident_id, decision.actor, decision.comment)
     except (ValueError, KeyError) as error:
         raise HTTPException(409, str(error))
+    finally:
+        store.persist(control_plane)
 
 
 @app.post("/api/incidents/{incident_id}/execute", response_model=Incident)
 def execute(incident_id: str, decision: DecisionRequest) -> Incident:
     try:
-        control_plane.execute(incident_id, decision.actor)
+        control_plane.execute(incident_id, decision.actor, decision.comment)
         return control_plane._require(incident_id)
     except PermissionError as error:
         raise HTTPException(403, str(error))
+    except KeyError as error:
+        raise HTTPException(404, "Incident not found") from error
     except ValueError as error:
         raise HTTPException(409, str(error))
+    finally:
+        store.persist(control_plane)
 
 
 # -- governance ------------------------------------------------------------------
@@ -117,14 +162,18 @@ def verify_audit() -> dict[str, Any]:
 
 @app.post("/api/kill-switch")
 def kill_switch(payload: KillSwitchUpdate) -> dict[str, Any]:
-    control_plane.set_kill_switch(payload.engaged, payload.actor)
-    return {"kill_switch": control_plane.kill_switch.engaged}
+    try:
+        control_plane.set_kill_switch(payload.engaged, payload.actor)
+        return {"kill_switch": control_plane.kill_switch.engaged}
+    finally:
+        store.persist(control_plane)
 
 
 @app.get("/api/policy")
 def policy_state() -> dict[str, Any]:
     s = control_plane.policy.settings
-    return {"risk_autonomy": {"R0": "auto_approve", "R1": "auto_approve",
+    return {"engine": control_plane.policy.engine_name,
+            "risk_autonomy": {"R0": "auto_approve", "R1": "auto_approve",
                               "R2": "require_approval", "R3": "block"},
             "allowlist": sorted(s.allowlist),
             "min_confidence_auto": s.min_confidence_auto,
@@ -142,19 +191,94 @@ def actions() -> list[dict[str, Any]]:
 # -- experiment harness (Table 3 scenarios) -----------------------------------------
 @app.post("/api/experiments/fault")
 def inject_fault(payload: FaultInjectionRequest) -> dict[str, Any]:
-    event = control_plane.sandbox.inject_fault(payload.scenario, payload.resource_id)
+    try:
+        event = control_plane.sandbox.inject_fault(payload.scenario, payload.resource_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
     control_plane.audit.append("experimenter", "fault_injected", payload.resource_id,
                                detail=f"{payload.scenario}: {event.summary}")
+    store.persist(control_plane)
     return {"change_event": event.summary, "scenario": payload.scenario}
 
 
 @app.post("/api/experiments/cycle")
 def run_cycle() -> dict[str, Any]:
-    return control_plane.evaluate_cycle()
+    try:
+        return control_plane.evaluate_cycle()
+    except AdapterError as error:
+        raise HTTPException(503, str(error)) from error
+    finally:
+        store.persist(control_plane)
+
+
+@app.get("/api/experiments/runs", response_model=list[ExperimentRun])
+def experiment_runs() -> list[ExperimentRun]:
+    return sorted(control_plane.experiment_runs.values(), key=lambda run: run.started_at, reverse=True)
+
+
+@app.get("/api/experiments/summary")
+def experiment_summary() -> dict[str, Any]:
+    runs = list(control_plane.experiment_runs.values())
+    groups: dict[tuple[str, str], list[ExperimentRun]] = {}
+    for run in runs:
+        groups.setdefault((run.scenario, run.arm), []).append(run)
+
+    summaries = []
+    for (scenario, arm), group in sorted(groups.items()):
+        minimum = 10 if arm == "A" else 20
+        metric_summaries: dict[str, Any] = {}
+        for field in ("detection_latency_seconds", "recovery_latency_seconds"):
+            values = [getattr(run, field) for run in group if getattr(run, field) is not None]
+            eligible = len(values) >= minimum
+            summary: dict[str, Any] = {
+                "sample_size": len(values),
+                "required_sample_size": minimum,
+                "eligible_for_reporting": eligible,
+            }
+            if eligible:
+                quartiles = statistics.quantiles(values, n=4, method="inclusive")
+                summary.update({
+                    "median_seconds": statistics.median(values),
+                    "q1_seconds": quartiles[0],
+                    "q3_seconds": quartiles[2],
+                    "iqr_seconds": quartiles[2] - quartiles[0],
+                })
+            else:
+                summary.update({
+                    "median_seconds": None, "q1_seconds": None,
+                    "q3_seconds": None, "iqr_seconds": None,
+                })
+            metric_summaries[field] = summary
+        summaries.append({
+            "scenario": scenario,
+            "arm": arm,
+            "runs": len(group),
+            "minimum_repetitions": minimum,
+            "metrics": metric_summaries,
+        })
+    return {
+        "runs_recorded": len(runs),
+        "comparative_analysis_available": False,
+        "groups": summaries,
+    }
+
+
+@app.post("/api/experiments/run", response_model=ExperimentRun)
+def run_experiment(payload: ExperimentRequest) -> ExperimentRun:
+    try:
+        return control_plane.run_experiment(payload.scenario, payload.resource_id, payload.evaluation_cycles)
+    except AdapterError as error:
+        raise HTTPException(503, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    finally:
+        store.persist(control_plane)
 
 
 @app.post("/api/experiments/reset")
 def reset_environment() -> dict[str, Any]:
-    control_plane.sandbox.reset()
-    control_plane.audit.append("experimenter", "environment_reset", "sandbox")
-    return {"reset": True}
+    try:
+        control_plane.reset_sandbox()
+        return {"reset": True}
+    finally:
+        store.persist(control_plane)

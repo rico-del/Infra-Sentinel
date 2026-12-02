@@ -14,6 +14,19 @@ from app.domain import Finding, Severity
 
 CHECKS: list[dict[str, Any]] = []
 
+RECOMMENDATIONS = {
+    "SEC-01": "Restrict SSH and RDP ingress to approved administrative networks.",
+    "SEC-02": "Replace unrestricted ingress with the minimum required ports and trusted sources.",
+    "SEC-03": "Restrict database ingress to the application tier or approved private networks.",
+    "SEC-04": "Enable the cloud provider's public-access block controls.",
+    "SEC-05": "Enable default encryption for newly created storage objects.",
+    "SEC-06": "Enable volume encryption using an approved encryption key.",
+    "SEC-07": "Replace wildcard IAM actions and resources with least-privilege statements.",
+    "SEC-08": "Rotate the access key and prefer short-lived workload credentials.",
+    "SEC-09": "Require IMDSv2 and reject token-less metadata requests.",
+    "SEC-10": "Enable the audit trail and log-file integrity validation.",
+}
+
 
 def check(check_id: str, title: str, benchmark_area: str, severity: Severity):
     """Register a check function taking (resource_id, config) -> str | None."""
@@ -120,5 +133,6 @@ class SecurityAnalyzer:
                     findings.append(Finding(
                         check_id=check_def["id"], category="security", benchmark_area=check_def["area"],
                         resource_id=resource_id, severity=check_def["severity"],
-                        title=check_def["title"], detail=detail))
+                        title=check_def["title"], detail=detail,
+                        recommendation=RECOMMENDATIONS[check_def["id"]]))
         return findings

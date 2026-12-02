@@ -36,7 +36,8 @@ class DriftAnalyzer:
             findings.append(Finding(
                 check_id="DRIFT-01", category="drift", benchmark_area="Infrastructure as Code",
                 resource_id=resource_id, severity=Severity.P2, title="Configuration drift",
-                detail=detail))
+                detail=detail,
+                recommendation="Review the Terraform plan and reconcile the resource with its approved declared state."))
         return findings
 
     @staticmethod

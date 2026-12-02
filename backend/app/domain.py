@@ -114,6 +114,7 @@ class Finding(BaseModel):
     severity: Severity
     title: str
     detail: str
+    recommendation: str = "Review the affected resource and apply the approved configuration baseline."
     status: str = "open"            # open | suppressed | resolved
     detected_at: datetime = Field(default_factory=utcnow)
 
@@ -186,6 +187,23 @@ class AuditEvent(BaseModel):
     detail: str = ""
     previous_hash: str
     hash: str
+
+
+class ExperimentRun(BaseModel):
+    """Observed outcomes from one actual InfraSentinel sandbox run."""
+    id: str = Field(default_factory=lambda: f"run-{uuid4().hex[:12]}")
+    scenario: str
+    arm: str = "C"
+    target: str
+    started_at: datetime = Field(default_factory=utcnow)
+    completed_at: datetime = Field(default_factory=utcnow)
+    status: str = "completed"
+    evaluation_cycles: int = Field(ge=1, le=10)
+    signal_count: int = 0
+    opened_incident_ids: list[str] = Field(default_factory=list)
+    detection_latency_seconds: float | None = None
+    recovery_latency_seconds: float | None = None
+    result_summary: str
 
 
 class AuditLog:

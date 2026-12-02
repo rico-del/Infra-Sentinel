@@ -1,12 +1,38 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Check, CircleAlert, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { api, type Incident } from "../lib/api";
 
 export default function IncidentsView({ incidents, onChanged }: { incidents: Incident[]; onChanged: () => void }) {
+  const [query, setQuery] = useState("");
+  const [severity, setSeverity] = useState("");
+  const [status, setStatus] = useState("");
+  const shown = useMemo(() => incidents.filter(incident => {
+    const matchesText = !query || `${incident.title} ${incident.resource_id} ${incident.summary}`.toLowerCase().includes(query.toLowerCase());
+    return matchesText && (!severity || incident.severity === severity) && (!status || incident.status === status);
+  }), [incidents, query, severity, status]);
+
   return (
-    <div className="incident-list">
-      {incidents.length === 0 && <p className="empty">No incidents yet. Inject a fault from the Experiments tab.</p>}
-      {incidents.map(i => <IncidentCard key={i.id} incident={i} onChanged={onChanged} />)}
-    </div>
+    <>
+      <div className="page-heading">
+        <div><div className="eyebrow"><span className="eyebrow-line" />RESPONSE WORKFLOW</div><h1>Incidents</h1>
+          <p>Investigate correlated events and follow policy-governed remediation through verification.</p></div>
+        <span className="heading-count">{incidents.length} total</span>
+      </div>
+      <div className="incident-filters">
+        <label className="search-wrap"><Search size={16} /><input className="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search incidents, resources…" aria-label="Search incidents" /></label>
+        <select value={severity} onChange={e => setSeverity(e.target.value)} aria-label="Filter by severity">
+          <option value="">All severities</option>{["P1", "P2", "P3", "P4"].map(value => <option key={value}>{value}</option>)}
+        </select>
+        <select value={status} onChange={e => setStatus(e.target.value)} aria-label="Filter by status">
+          <option value="">All statuses</option>{[...new Set(incidents.map(i => i.status))].sort().map(value => <option key={value} value={value}>{value.replace(/_/g, " ")}</option>)}
+        </select>
+      </div>
+      <div className="incident-list">
+        {incidents.length === 0 && <div className="surface section-empty"><CircleAlert size={20} /><b>No incidents detected</b><span>Run a sandbox experiment to exercise the detection and correlation pipeline.</span></div>}
+        {incidents.length > 0 && shown.length === 0 && <div className="surface section-empty"><b>No matching incidents</b><span>Try adjusting the search or filters.</span></div>}
+        {shown.map(i => <IncidentCard key={i.id} incident={i} onChanged={onChanged} />)}
+      </div>
+    </>
   );
 }
 
@@ -29,15 +55,22 @@ function IncidentCard({ incident, onChanged }: { incident: Incident; onChanged: 
 
   return (
     <article className={`incident sev-${incident.severity}`}>
-      <header onClick={() => setOpen(!open)} className="incident-head">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="incident-head">
         <span className={`badge ${incident.severity}`}>{incident.severity}</span>
-        <span className={`badge kind-${incident.kind}`}>{incident.kind}</span>
-        <h3>{incident.title}</h3>
+        <span className={`kind-chip ${incident.kind}`}>{incident.kind}</span>
+        <span className="incident-title">{incident.title}</span>
         <span className={`status ${incident.status}`}>{incident.status.replace("_", " ")}</span>
-      </header>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+      </button>
       <p className="summary">{incident.summary}</p>
       {open && (
         <div className="detail">
+          <div className="incident-context">
+            <span><small>AFFECTED RESOURCE</small><code>{incident.resource_id}</code></span>
+            <span><small>ENVIRONMENT</small><code>{incident.environment}</code></span>
+            <span><small>DETECTED</small><time>{new Date(incident.detected_at).toLocaleString()}</time></span>
+          </div>
+          <LifecycleStepper incident={incident} />
           <section>
             <h4>Ranked hypotheses</h4>
             <ol className="hypotheses">
@@ -62,6 +95,9 @@ function IncidentCard({ incident, onChanged }: { incident: Incident; onChanged: 
                 {remediation.decision.failed_checks.length > 0 &&
                   <> &middot; failed: {remediation.decision.failed_checks.join(", ")}</>}
               </p>
+              {remediation.decision.reasons.length > 0 &&
+                <ul className="policy-reasons">{remediation.decision.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>}
+              <p className="policy">Execution is sandbox-scoped; successful execution is followed by a recovery verification.</p>
             </section>
           )}
           <section>
@@ -90,9 +126,13 @@ function IncidentCard({ incident, onChanged }: { incident: Incident; onChanged: 
                             onClick={() => act(() => api.reject(incident.id, actor, comment))}>Reject</button>
                   </>
                 )}
-                {approved && !remediation?.decision.outcome.includes("auto") && (
+                {approved && remediation && remediation.decision.outcome !== "block" && (
                   <button disabled={busy || comment.length < 3}
-                          onClick={() => act(() => api.execute(incident.id, actor, comment))}>Execute</button>
+                          onClick={() => {
+                            if (window.confirm(`Execute “${remediation.action.title}” against ${incident.resource_id} in the sandbox?`)) {
+                              void act(() => api.execute(incident.id, actor, comment));
+                            }
+                          }}>Execute remediation</button>
                 )}
               </div>
             </section>
@@ -101,5 +141,46 @@ function IncidentCard({ incident, onChanged }: { incident: Incident; onChanged: 
         </div>
       )}
     </article>
+  );
+}
+
+function LifecycleStepper({ incident }: { incident: Incident }) {
+  const stages = [
+    { key: "detection", label: "Detection", done: true },
+    { key: "correlation", label: "Correlation", done: incident.hypotheses.length > 0 },
+    { key: "recommendation", label: "Recommendation", done: Boolean(incident.remediation) },
+    { key: "policy", label: "Policy", done: Boolean(incident.remediation?.decision) },
+    {
+      key: "approval",
+      label: incident.remediation?.decision.outcome === "auto_approve" ? "Auto-approved" : "Approval",
+      done: incident.remediation?.decision.outcome === "auto_approve" ||
+        ["approved", "remediating", "resolved", "escalated"].includes(incident.status),
+    },
+    { key: "execution", label: "Execution", done: ["remediating", "resolved", "escalated"].includes(incident.status) },
+    { key: "verification", label: "Verification", done: Boolean(incident.verification_result) },
+  ];
+  const activeStage = incident.status === "awaiting_approval" ? "approval"
+    : incident.status === "approved" ? "execution"
+      : incident.status === "remediating" ? "verification"
+        : incident.status === "resolved" ? "verification"
+          : incident.status === "blocked" ? "policy"
+            : incident.status === "escalated" ? "verification" : "correlation";
+  return (
+    <section className="lifecycle-section" aria-label="Incident response lifecycle">
+      <h4>Response lifecycle</h4>
+      <ol className="lifecycle-stepper">
+        {stages.map((stage, index) => {
+          const done = stage.done;
+          const active = !done && stage.key === activeStage;
+          return (
+            <li className={`${done ? "done" : ""} ${active ? "current" : ""}`} key={stage.key}>
+              <span className="lifecycle-node">{done ? <Check size={11} /> : index + 1}</span>
+              <span>{stage.label}</span>
+              {index < stages.length - 1 && <i className="lifecycle-connector" />}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }

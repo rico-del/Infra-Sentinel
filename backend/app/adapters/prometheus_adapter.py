@@ -17,12 +17,14 @@ from app.domain import ChangeEvent, Resource, Signal
 
 class PrometheusAdapter(ProviderAdapter):
     name = "prometheus"
+    CPU_QUERY = '100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))'
 
     def __init__(self, base_url: str = "http://localhost:9090") -> None:
         self.base_url = base_url.rstrip("/")
 
     # -- queries --------------------------------------------------------------
-    def query_range(self, query: str, minutes: int = 15, step: str = "60s") -> list[Signal]:
+    def query_range(self, query: str, minutes: int = 15, step: str = "60s",
+                    signal_name: str | None = None) -> list[Signal]:
         end = datetime.now(timezone.utc)
         params = {"query": query, "start": (end - timedelta(minutes=minutes)).timestamp(),
                   "end": end.timestamp(), "step": step}
@@ -33,7 +35,7 @@ class PrometheusAdapter(ProviderAdapter):
             for ts, value in result["values"]:
                 signals.append(Signal(
                     kind="metric", resource_id=resource_id, provider=self.name,
-                    name=result["metric"].get("__name__", query),
+                    name=result["metric"].get("__name__", signal_name or "prometheus_query"),
                     value=float(value), unit="", timestamp=datetime.fromtimestamp(float(ts), tz=timezone.utc)))
         return signals
 
@@ -57,7 +59,18 @@ class PrometheusAdapter(ProviderAdapter):
         return []
 
     def collect_signals(self, window_minutes: int = 15) -> list[Signal]:
-        return self.query_range('up', minutes=window_minutes)
+        return [
+            *self.query_range("up", minutes=window_minutes, signal_name="service_availability"),
+            *self.query_range(self.CPU_QUERY, minutes=window_minutes, signal_name="cpu_utilization"),
+        ]
+
+    def check_health(self) -> bool:
+        try:
+            response = httpx.get(f"{self.base_url}/-/healthy", timeout=3.0)
+            response.raise_for_status()
+            return True
+        except httpx.HTTPError as error:
+            raise AdapterError(f"Prometheus health check failed: {error}") from error
 
     def get_change_events(self, since: datetime) -> list[ChangeEvent]:
         return []

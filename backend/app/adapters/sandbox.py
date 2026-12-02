@@ -68,7 +68,7 @@ class SandboxAdapter(ProviderAdapter):
     def collect_signals(self, window_minutes: int = 15) -> list[Signal]:
         signals: list[Signal] = []
         for rid, load in self.cpu_load.items():
-            history = self.history[rid]["cpu"]
+            history = self.history.setdefault(rid, {"cpu": []})["cpu"]
             history.append(load)
             self.history[rid]["cpu"] = history[-20:]
             signals.append(Signal(kind="metric", resource_id=rid, name="cpu_utilization",
@@ -155,10 +155,21 @@ class SandboxAdapter(ProviderAdapter):
         E1 CPU overload, E2 service failure, E3 Terraform drift, E4 insecure
         configuration, E5 failed deployment, E6 automated remediation.
         """
+        allowed_targets = {
+            "E1": {"web-01", "web-02"},
+            "E2": {"api-01"},
+            "E3": {"web-asg"},
+            "E4": {"sg-web-public"},
+            "E5": {"web-01", "web-02"},
+            "E6": {"api-01"},
+        }
+        if resource_id not in allowed_targets.get(scenario, set()):
+            raise ValueError(f"resource '{resource_id}' is not an allowed target for scenario {scenario}")
+
         ts = _now()
         if scenario in {"E1", "E5"}:
             self.cpu_load[resource_id] = 94.0
-        elif scenario == "E2":
+        elif scenario in {"E2", "E6"}:
             self.healthy[resource_id] = False
             self.cpu_load[resource_id] = 88.0
         elif scenario == "E3":
@@ -175,3 +186,13 @@ class SandboxAdapter(ProviderAdapter):
     def reset(self) -> None:
         """Environment reset to a clean state between experiment runs (section 5.10)."""
         self.__init__()  # type: ignore[misc]
+
+    def restore(self, state: dict[str, Any]) -> None:
+        """Restore persisted sandbox state after validating event records."""
+        self.cpu_load = {key: float(value) for key, value in state["cpu_load"].items()}
+        self.healthy = {key: bool(value) for key, value in state["healthy"].items()}
+        self.desired_state = state["desired_state"]
+        self.actual_state = state["actual_state"]
+        self.change_events = [ChangeEvent.model_validate(event) for event in state["change_events"]]
+        self.actions_run = state["actions_run"]
+        self.history = state["history"]

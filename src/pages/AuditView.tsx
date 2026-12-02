@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
 import { api, type AuditEvent } from "../lib/api";
+import { Fingerprint, RotateCw, Search } from "lucide-react";
 
 export default function AuditView() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [chainValid, setChainValid] = useState<boolean | null>(null);
   const [query, setQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const load = async () => {
       try {
         setEvents(await api.audit());
         setChainValid((await api.auditVerify()).chain_valid);
-      } catch { /* API down */ }
+        setError(null);
+      } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+      finally { setLoading(false); }
     };
-    load();
-    const timer = setInterval(load, 5000);
+    void load();
+    const timer = setInterval(() => void load(), 15000);
     return () => clearInterval(timer);
   }, []);
 
@@ -22,15 +27,20 @@ export default function AuditView() {
     !query || `${e.actor} ${e.event} ${e.target} ${e.detail}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
-    <div>
-      <p>
-        <span className={`chain ${chainValid ? "ok" : "bad"}`}>
-          hash chain: {chainValid === null ? "checking" : chainValid ? "valid — tampering would be detectable" : "TAMPERED"}
+    <>
+      <div className="page-heading">
+        <div><div className="eyebrow"><span className="eyebrow-line" />ACCOUNTABILITY</div><h1>Audit trail</h1>
+          <p>Append-only event history for decisions, policy outcomes, and operational changes.</p></div>
+        <span className={`chain ${chainValid ? "ok" : chainValid === false ? "bad" : ""}`}>
+          <Fingerprint size={15} />{chainValid === null ? "Verifying chain" : chainValid ? "Chain verified" : "Integrity check failed"}
         </span>
-      </p>
-      <input className="search" value={query} onChange={e => setQuery(e.target.value)}
+      </div>
+      {error && <div className="error-banner" role="alert"><Fingerprint size={16} /><span>{error}</span><button onClick={() => { setLoading(true); Promise.all([api.audit(), api.auditVerify()]).then(([log, verify]) => { setEvents(log); setChainValid(verify.chain_valid); setError(null); }).catch(e => setError(e instanceof Error ? e.message : String(e))).finally(() => setLoading(false)); }}><RotateCw size={14} /> Retry</button></div>}
+      <label className="search-wrap audit-search"><Search size={16} /><input className="search" value={query} onChange={e => setQuery(e.target.value)}
              placeholder="Search audit trail (read-only)" />
-      <table className="table">
+      </label>
+      {shown.length === 0 && <div className="surface section-empty">{loading ? <span className="loading-dot" /> : <Fingerprint size={20} />}<b>{loading ? "Loading audit records…" : error ? "Audit history unavailable" : "No matching audit events"}</b><span>{loading ? "Retrieving the current hash-chained log." : error ? "The API request failed; retry when the backend is available." : "Try another search or run a sandbox experiment."}</span></div>}
+      {shown.length > 0 && <div className="table-wrap"><table className="table">
         <thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Target</th><th>Detail</th><th>Hash</th></tr></thead>
         <tbody>
           {shown.map(e => (
@@ -44,7 +54,7 @@ export default function AuditView() {
             </tr>
           ))}
         </tbody>
-      </table>
-    </div>
+      </table></div>}
+    </>
   );
 }
